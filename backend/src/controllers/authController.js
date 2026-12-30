@@ -1,54 +1,27 @@
 import User from "../models/User.js";
-import { signToken } from "../utils/token.js";
-import { asyncHandler } from "../utils/asyncHandler.js";
-
-const publicUser = (user) => ({
-  id: user._id,
-  firstName: user.firstName,
-  lastName: user.lastName,
-  email: user.email,
-  role: user.role
+import School from "../models/School.js";
+import {signToken} from "../utils/token.js";
+import {asyncHandler} from "../utils/asyncHandler.js";
+import {createOtp,hashOtp,otpMatches} from "../utils/otp.js";
+import {sendOtpEmail} from "../services/emailService.js";
+const TTL=10*60*1000, MAX=5;
+const safeUser=u=>({id:u._id,schoolId:u.schoolId,firstName:u.firstName,lastName:u.lastName,email:u.email,role:u.role,emailVerified:u.emailVerified});
+const emailOf=v=>String(v||"").trim().toLowerCase();
+async function issueOtp(user,purpose){const otp=createOtp();if(purpose==="verify"){user.emailOtpHash=hashOtp(otp);user.emailOtpExpiresAt=new Date(Date.now()+TTL);user.emailOtpAttempts=0;}else{user.resetOtpHash=hashOtp(otp);user.resetOtpExpiresAt=new Date(Date.now()+TTL);user.resetOtpAttempts=0;}await user.save();return sendOtpEmail({to:user.email,name:user.firstName,otp,purpose});}
+export const registerSchool=asyncHandler(async(req,res)=>{
+ const b=req.body;const required=["schoolName","schoolEmail","schoolPhone","firstName","lastName","email","password"];
+ if(!required.every(k=>String(b[k]||"").trim()))return res.status(400).json({success:false,message:"School and administrator required fields are missing"});
+ if(String(b.password).length<8)return res.status(400).json({success:false,message:"Password must be at least 8 characters"});
+ const adminEmail=emailOf(b.email),schoolEmail=emailOf(b.schoolEmail);
+ if(await User.exists({email:adminEmail}))return res.status(409).json({success:false,message:"Administrator email is already registered"});
+ if(await School.exists({email:schoolEmail}))return res.status(409).json({success:false,message:"School email is already registered"});
+ const school=await School.create({name:b.schoolName,email:schoolEmail,phone:b.schoolPhone,address:b.address,city:b.city,state:b.state,postalCode:b.postalCode,status:"pending"});
+ try{const admin=await User.create({schoolId:school._id,firstName:b.firstName,lastName:b.lastName,email:adminEmail,phone:b.phone,password:b.password,role:"admin",emailVerified:false});const delivery=await issueOtp(admin,"verify");return res.status(201).json({success:true,message:"School registered. Verify the administrator email to activate it.",data:{school:{id:school._id,name:school.name,status:school.status},user:safeUser(admin),...(delivery.devOtp?{devOtp:delivery.devOtp}:{})}});}catch(e){await User.deleteOne({email:adminEmail});await School.deleteOne({_id:school._id});throw e;}
 });
-
-export const register = asyncHandler(async (req, res) => {
-  const { firstName, lastName, email, phone, password, role } = req.body;
-  if (!firstName || !lastName || !email || !password) {
-    return res.status(400).json({ success: false, message: "First name, last name, email and password are required" });
-  }
-  if (String(password).length < 8) {
-    return res.status(400).json({ success: false, message: "Password must be at least 8 characters" });
-  }
-  // Public signup intentionally cannot create administrators.
-  const allowedRoles = ["teacher", "student", "parent"];
-  const safeRole = allowedRoles.includes(role) ? role : "student";
-
-  const existing = await User.findOne({ email: String(email).toLowerCase() });
-  if (existing) return res.status(409).json({ success: false, message: "Email is already registered" });
-
-  const user = await User.create({ firstName, lastName, email, phone, password, role: safeRole });
-  res.status(201).json({
-    success: true,
-    message: "Account created",
-    data: { user: publicUser(user), token: signToken(user._id) }
-  });
-});
-
-export const login = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password) {
-    return res.status(400).json({ success: false, message: "Email and password are required" });
-  }
-  const user = await User.findOne({ email: String(email).toLowerCase() }).select("+password");
-  if (!user || !(await user.comparePassword(password))) {
-    return res.status(401).json({ success: false, message: "Invalid email or password" });
-  }
-  if (!user.isActive) return res.status(403).json({ success: false, message: "Account is disabled" });
-
-  user.lastLoginAt = new Date();
-  await user.save();
-  res.json({ success: true, message: "Login successful", data: { user: publicUser(user), token: signToken(user._id) } });
-});
-
-export const me = asyncHandler(async (req, res) => {
-  res.json({ success: true, data: { user: publicUser(req.user) } });
-});
+export const register=asyncHandler(async(req,res)=>{const b=req.body;if(!b.firstName||!b.lastName||!b.email||!b.password)return res.status(400).json({success:false,message:"First name, last name, email and password are required"});if(String(b.password).length<8)return res.status(400).json({success:false,message:"Password must be at least 8 characters"});const email=emailOf(b.email);if(await User.exists({email}))return res.status(409).json({success:false,message:"Email is already registered"});const role=["teacher","student","parent"].includes(b.role)?b.role:"student";const user=await User.create({firstName:b.firstName,lastName:b.lastName,email,phone:b.phone,password:b.password,role});const delivery=await issueOtp(user,"verify");res.status(201).json({success:true,message:"Account created. Verify your email before signing in.",data:{user:safeUser(user),...(delivery.devOtp?{devOtp:delivery.devOtp}:{})}});});
+export const verifyEmail=asyncHandler(async(req,res)=>{const email=emailOf(req.body.email),otp=String(req.body.otp||"").trim();if(!email||!/^\d{6}$/.test(otp))return res.status(400).json({success:false,message:"Valid email and six-digit OTP are required"});const u=await User.findOne({email}).select("+emailOtpHash +emailOtpAttempts");if(!u||u.emailVerified)return res.status(400).json({success:false,message:"Invalid or expired verification code"});if(!u.emailOtpHash||!u.emailOtpExpiresAt||u.emailOtpExpiresAt<new Date()||u.emailOtpAttempts>=MAX)return res.status(400).json({success:false,message:"Verification code expired or locked. Request a new code."});if(!otpMatches(otp,u.emailOtpHash)){u.emailOtpAttempts+=1;await u.save();return res.status(400).json({success:false,message:"Invalid or expired verification code"});}u.emailVerified=true;u.emailOtpHash=undefined;u.emailOtpExpiresAt=undefined;u.emailOtpAttempts=0;await u.save();if(u.role==="admin"&&u.schoolId)await School.findByIdAndUpdate(u.schoolId,{status:"active"});res.json({success:true,message:"Email verified. You can now sign in."});});
+export const resendVerification=asyncHandler(async(req,res)=>{const email=emailOf(req.body.email),u=await User.findOne({email}).select("+emailOtpHash");if(!u||u.emailVerified)return res.json({success:true,message:"If the account requires verification, a new code has been sent."});const d=await issueOtp(u,"verify");res.json({success:true,message:"A new verification code has been sent.",...(d.devOtp?{devOtp:d.devOtp}:{})});});
+export const login=asyncHandler(async(req,res)=>{const b=req.body;if(!b.email||!b.password)return res.status(400).json({success:false,message:"Email and password are required"});const u=await User.findOne({email:emailOf(b.email)}).select("+password");if(!u||!(await u.comparePassword(b.password)))return res.status(401).json({success:false,message:"Invalid email or password"});if(!u.emailVerified)return res.status(403).json({success:false,code:"EMAIL_NOT_VERIFIED",message:"Please verify your email before signing in."});if(!u.isActive)return res.status(403).json({success:false,message:"Account is disabled. Contact your school administrator."});if(u.role==="admin"&&u.schoolId){const school=await School.findById(u.schoolId);if(!school||school.status!=="active")return res.status(403).json({success:false,message:"School account is not active."});}u.lastLoginAt=new Date();await u.save();res.json({success:true,message:"Login successful",data:{user:safeUser(u),token:signToken(u)}});});
+export const me=asyncHandler(async(req,res)=>res.json({success:true,data:{user:safeUser(req.user)}}));
+export const forgotPassword=asyncHandler(async(req,res)=>{const email=emailOf(req.body.email),u=await User.findOne({email}).select("+resetOtpHash");if(!u||!u.isActive)return res.json({success:true,message:"If an active account exists, a reset code has been sent."});const d=await issueOtp(u,"reset");res.json({success:true,message:"If an active account exists, a reset code has been sent.",...(d.devOtp?{devOtp:d.devOtp}:{})});});
+export const resetPassword=asyncHandler(async(req,res)=>{const email=emailOf(req.body.email),otp=String(req.body.otp||"").trim(),password=String(req.body.password||"");if(!email||!/^\d{6}$/.test(otp)||password.length<8)return res.status(400).json({success:false,message:"Email, six-digit code and password (minimum 8 characters) are required"});const u=await User.findOne({email}).select("+resetOtpHash +resetOtpAttempts");if(!u||!u.resetOtpHash||!u.resetOtpExpiresAt||u.resetOtpExpiresAt<new Date()||u.resetOtpAttempts>=MAX)return res.status(400).json({success:false,message:"Invalid or expired reset code. Request a new one."});if(!otpMatches(otp,u.resetOtpHash)){u.resetOtpAttempts+=1;await u.save();return res.status(400).json({success:false,message:"Invalid or expired reset code"});}u.password=password;u.resetOtpHash=undefined;u.resetOtpExpiresAt=undefined;u.resetOtpAttempts=0;await u.save();res.json({success:true,message:"Password reset successfully. Please sign in."});});

@@ -1,7 +1,2 @@
 import jwt from "jsonwebtoken";
-
-export function signToken(userId) {
-  return jwt.sign({ sub: userId }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || "1d"
-  });
-}
+export function signToken(user){return jwt.sign({sub:user._id.toString(),role:user.role,schoolId:user.schoolId?.toString()||null},process.env.JWT_SECRET,{expiresIn:process.env.JWT_EXPIRES_IN||"1d"});}

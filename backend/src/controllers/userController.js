@@ -1,22 +1,4 @@
 import User from "../models/User.js";
-import { asyncHandler } from "../utils/asyncHandler.js";
-
-export const listUsers = asyncHandler(async (req, res) => {
-  const page = Math.max(1, Number.parseInt(req.query.page || "1", 10));
-  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit || "20", 10)));
-  const filter = {};
-  if (["teacher", "student", "parent", "admin"].includes(req.query.role)) filter.role = req.query.role;
-  if (req.query.search) {
-    const search = String(req.query.search).trim();
-    filter.$or = [
-      { firstName: { $regex: search, $options: "i" } },
-      { lastName: { $regex: search, $options: "i" } },
-      { email: { $regex: search, $options: "i" } }
-    ];
-  }
-  const [users, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
-    User.countDocuments(filter)
-  ]);
-  res.json({ success: true, data: { users, pagination: { page, limit, total, pages: Math.ceil(total / limit) } } });
-});
+import {asyncHandler} from "../utils/asyncHandler.js";
+export const listUsers=asyncHandler(async(req,res)=>{const page=Math.max(1,parseInt(req.query.page||"1",10)),limit=Math.min(100,Math.max(1,parseInt(req.query.limit||"20",10)));const filter={schoolId:req.user.schoolId};if(["teacher","student","parent","admin"].includes(req.query.role))filter.role=req.query.role;if(req.query.status==="active")filter.isActive=true;if(req.query.status==="inactive")filter.isActive=false;if(req.query.search){const q=String(req.query.search).trim().slice(0,80);filter.$or=[{firstName:{$regex:q,$options:"i"}},{lastName:{$regex:q,$options:"i"}},{email:{$regex:q,$options:"i"}}];}const [users,total]=await Promise.all([User.find(filter).sort({createdAt:-1}).skip((page-1)*limit).limit(limit),User.countDocuments(filter)]);res.json({success:true,data:{users,pagination:{page,limit,total,pages:Math.ceil(total/limit)}}});});
+export const updateUserStatus=asyncHandler(async(req,res)=>{if(typeof req.body.isActive!=="boolean")return res.status(400).json({success:false,message:"isActive must be a boolean"});const u=await User.findOne({_id:req.params.id,schoolId:req.user.schoolId});if(!u)return res.status(404).json({success:false,message:"User not found in your school"});if(u._id.equals(req.user._id))return res.status(400).json({success:false,message:"You cannot deactivate your own account"});u.isActive=req.body.isActive;await u.save();res.json({success:true,message:`Account ${u.isActive?"activated":"deactivated"}`,data:{user:u}});});
