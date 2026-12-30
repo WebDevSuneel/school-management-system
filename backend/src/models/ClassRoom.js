@@ -1,0 +1,3 @@
+import mongoose from "mongoose";
+const section=new mongoose.Schema({name:{type:String,required:true,trim:true},capacity:{type:Number,min:1,default:40},classTeacherId:{type:mongoose.Schema.Types.ObjectId,ref:"Teacher"}});
+const schema=new mongoose.Schema({schoolId:{type:mongoose.Schema.Types.ObjectId,ref:"School",required:true,index:true},name:{type:String,required:true,trim:true},code:{type:String,required:true,uppercase:true,trim:true},grade:String,academicYear:{type:String,default:"2026-27"},sections:[section],status:{type:String,enum:["active","archived"],default:"active"}},{timestamps:true});schema.index({schoolId:1,code:1},{unique:true});export default mongoose.model("ClassRoom",schema);
