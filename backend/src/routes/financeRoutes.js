@@ -1,0 +1,15 @@
+import {Router} from "express";
+import {protect,authorize} from "../middleware/auth.js";
+import * as c from "../controllers/financeController.js";
+const r=Router();r.use(protect);
+r.get("/summary",authorize("admin","parent","student"),c.financeSummary);
+r.get("/structures",authorize("admin","teacher"),c.listFeeStructures);
+r.post("/structures",authorize("admin"),c.createFeeStructure);
+r.patch("/structures/:id",authorize("admin"),c.updateFeeStructure);
+r.post("/invoices",authorize("admin"),c.createInvoice);
+r.post("/invoices/generate-class",authorize("admin"),c.generateClassInvoices);
+r.get("/invoices",authorize("admin","parent","student"),c.listInvoices);
+r.get("/payments",authorize("admin","parent","student"),c.listPayments);
+r.post("/payments",authorize("admin"),c.recordPayment);
+r.get("/payments/:id/receipt",authorize("admin","parent","student"),c.getReceipt);
+export default r;

@@ -1,0 +1,4 @@
+import mongoose from "mongoose";
+const schema=new mongoose.Schema({schoolId:{type:mongoose.Schema.Types.ObjectId,ref:"School",required:true,index:true},invoiceId:{type:mongoose.Schema.Types.ObjectId,ref:"Invoice",required:true,index:true},studentId:{type:mongoose.Schema.Types.ObjectId,ref:"Student",required:true,index:true},receiptNumber:{type:String,required:true},amount:{type:Number,required:true,min:0.01},method:{type:String,enum:["cash","card","bank_transfer","upi","cheque","online"],required:true},transactionReference:{type:String,trim:true},paidAt:{type:Date,default:Date.now},receivedBy:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true},notes:{type:String,maxlength:500},status:{type:String,enum:["completed","reversed"],default:"completed"}},{timestamps:true});
+schema.index({schoolId:1,receiptNumber:1},{unique:true});schema.index({schoolId:1,transactionReference:1},{unique:true,sparse:true});
+export default mongoose.model("Payment",schema);
