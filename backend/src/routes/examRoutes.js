@@ -1,0 +1,12 @@
+import {Router} from "express";
+import {protect,authorize} from "../middleware/auth.js";
+import {listExams,createExam,updateExam,deleteExam,getExamStudents,saveExamResults,getMyResults} from "../controllers/examController.js";
+const r=Router();r.use(protect);
+r.get("/mine",authorize("student","parent"),getMyResults);
+r.get("/",authorize("admin","teacher","student","parent"),listExams);
+r.post("/",authorize("admin"),createExam);
+r.patch("/:examId",authorize("admin"),updateExam);
+r.delete("/:examId",authorize("admin"),deleteExam);
+r.get("/:examId/students",authorize("admin","teacher"),getExamStudents);
+r.put("/:examId/results",authorize("admin","teacher"),saveExamResults);
+export default r;

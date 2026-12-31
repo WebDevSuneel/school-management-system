@@ -1,0 +1,5 @@
+import mongoose from "mongoose";
+const examSubjectSchema=new mongoose.Schema({subjectId:{type:mongoose.Schema.Types.ObjectId,ref:"Subject",required:true},maxMarks:{type:Number,required:true,min:1,max:1000},passMarks:{type:Number,required:true,min:0},examDate:Date},{_id:false});
+const schema=new mongoose.Schema({schoolId:{type:mongoose.Schema.Types.ObjectId,ref:"School",required:true,index:true},name:{type:String,required:true,trim:true,maxlength:120},examType:{type:String,enum:["unit_test","midterm","final","practical","other"],default:"unit_test"},classId:{type:mongoose.Schema.Types.ObjectId,ref:"ClassRoom",required:true,index:true},sectionId:{type:mongoose.Schema.Types.ObjectId,required:true},academicYear:{type:String,required:true,trim:true},startDate:Date,endDate:Date,subjects:{type:[examSubjectSchema],validate:v=>v.length>0},status:{type:String,enum:["draft","published","completed","archived"],default:"draft"},instructions:{type:String,maxlength:2000}},{timestamps:true});
+schema.index({schoolId:1,classId:1,sectionId:1,academicYear:1,name:1});
+export default mongoose.model("Exam",schema);
