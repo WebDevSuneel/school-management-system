@@ -94,3 +94,37 @@ Phase 6 adds assignment publishing, student submissions, grading/feedback, and c
 ## Phase 7 — Timetable & scheduling
 
 The `/timetable` module provides weekly schedules by class and section. Admins can add, edit and remove periods, assigning a subject, teacher, time and room. The API checks overlapping class, teacher and room allocations. Teachers see their own periods; students and parents see the schedule for their linked student profile. See `docs/PHASE-7.md` for API details and limitations.
+
+
+## Phase 8 — Exams & results
+
+Phase 8 adds examination setup, subject-wise marks entry, teacher subject permissions, result publication, student/parent report cards, percentage/grade calculations and class ranks. See `docs/PHASE-8.md` for endpoints and setup notes.
+
+## Phase 9 — Notices, announcements and communication
+
+Phase 9 adds school announcements and direct messages with Socket.IO live delivery.
+
+### Features
+- Admin and teachers can publish notices to selected school roles. Notices support general, academic, event and urgent categories, optional expiry, editing and archiving.
+- Students and parents receive class-targeted notices for classes linked to their student records; school-wide role-targeted notices are also visible.
+- Authenticated direct messaging between active users in the same school, conversation history, unread counts and read receipts.
+- Socket.IO connections authenticate with the existing JWT. Clients join user and school rooms; message and notice events are emitted to the appropriate rooms.
+
+### Phase 9 endpoints
+- `GET /api/communication/notices`
+- `POST /api/communication/notices` (admin/teacher)
+- `PATCH /api/communication/notices/:noticeId` (admin/teacher)
+- `DELETE /api/communication/notices/:noticeId` (admin/teacher; archives)
+- `GET /api/communication/contacts`
+- `GET /api/communication/conversations`
+- `GET /api/communication/messages/unread-count`
+- `GET /api/communication/messages/:userId`
+- `POST /api/communication/messages/:userId`
+
+### Configuration
+Install backend and frontend dependencies as usual. Socket.IO uses the same host as `VITE_API_URL` (with `/api` removed), and server CORS uses `CLIENT_ORIGIN`. Ensure `JWT_SECRET` is configured. Run the backend with `npm run dev` and frontend with `npm run dev`.
+
+### Notes
+- Direct messaging is currently available between any active users in the same school. A production deployment should add school policy rules for which roles may contact each other, abuse reporting, moderation, retention limits and message rate limits.
+- Attachments, push/email notifications, group conversations and end-to-end encryption are not included in this phase.
+- Socket.IO provides live delivery while the REST endpoints remain the source of truth for message persistence and history.
